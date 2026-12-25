@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useOhsumi } from '@/lib/ohsumi/store'
 import { SectionLabel, Avatar } from '@/components/ohsumi/primitives'
-import { DIFFICULTY_LABEL, type Member } from '@/lib/ohsumi/types'
+import { DIFFICULTY_LABEL, type Member, isClosedStatus } from '@/lib/ohsumi/types'
 import { useI18n, type TranslationKey } from '@/lib/ohsumi/i18n'
 import { memberWorkloadCapacity, matchSkills, tenureYears, computeTaskPerformanceScore, computeReviewTurnaroundDays, computeYearsOfExperience, type WorkloadCapacity, isActiveMember } from '@/lib/ohsumi/utils'
 import { buildDefaultQuestions } from '@/components/ohsumi/survey-screen'
@@ -335,7 +335,7 @@ export function AdminAnalytics() {
         const avgActive =
           memberCount > 0
             ? group.reduce(
-                (sum, m) => sum + visibleTasks.filter((t) => t.assigneeIds.includes(m.id) && t.status !== 'done').length,
+                (sum, m) => sum + visibleTasks.filter((t) => t.assigneeIds.includes(m.id) && !isClosedStatus(t.status)).length,
                 0,
               ) / memberCount
             : 0
@@ -356,7 +356,7 @@ export function AdminAnalytics() {
     members
       .filter(isActiveMember)
       .map((m) => {
-        const activeTasks = visibleTasks.filter((t) => t.assigneeIds.includes(m.id) && t.status !== 'done')
+        const activeTasks = visibleTasks.filter((t) => t.assigneeIds.includes(m.id) && !isClosedStatus(t.status))
         const doneTasks = allTasks.filter((t) => t.assigneeIds.includes(m.id) && t.status === 'done')
         const avgDifficulty = doneTasks.length > 0
           ? doneTasks.reduce((sum, t) => sum + DIFFICULTY_LABEL.indexOf(t.difficulty), 0) / doneTasks.length
@@ -403,7 +403,7 @@ export function AdminAnalytics() {
     members
       .filter(isActiveMember)
       .map((m) => {
-        const activeTasks = visibleTasks.filter((t) => t.assigneeIds.includes(m.id) && t.status !== 'done')
+        const activeTasks = visibleTasks.filter((t) => t.assigneeIds.includes(m.id) && !isClosedStatus(t.status))
         if (activeTasks.length === 0) return null
         const capacity = memberWorkloadCapacity(m.id, allTasks, undefined, workloadRules)
         const avgFit = activeTasks.reduce(

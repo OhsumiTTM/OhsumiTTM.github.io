@@ -1,5 +1,6 @@
 'use client'
 
+import { isClosedStatus } from '@/lib/ohsumi/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Task } from '@/lib/ohsumi/types'
 import { useOhsumi } from '@/lib/ohsumi/store'
@@ -232,7 +233,7 @@ function MonthView({
                       </a>
                     ))}
                     {dayTasks.slice().sort((a, b) => (a.dueTime ?? '99:99').localeCompare(b.dueTime ?? '99:99')).map((t) => {
-                      const overdue = t.status !== 'done' && t.deadline! < today
+                      const overdue = !isClosedStatus(t.status) && t.deadline! < today
                       const assignee = getMember(t.assigneeIds[0] ?? null)
                       return (
                         <button key={t.id} onClick={() => onOpenTask(t.id)}

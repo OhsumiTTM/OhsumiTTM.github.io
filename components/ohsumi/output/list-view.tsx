@@ -13,7 +13,7 @@ import { Avatar, DifficultyBadge, ProjectTag, DepartmentTag } from '@/components
 import { TranslatedText } from '@/components/ohsumi/translated-text'
 import type { TaskStatus } from '@/lib/ohsumi/types'
 import { Button } from '@/components/ui/button'
-import { allowedStatusOptions, reviewTargets } from '@/lib/ohsumi/permissions'
+import { allowedStatusOptions, reviewTargets, canMarkTaskUnneeded } from '@/lib/ohsumi/permissions'
 import { useToast } from '../toast'
 import { useI18n, STATUS_KEY, DEPARTMENT_KEY, type TranslationKey } from '@/lib/ohsumi/i18n'
 import { DEFAULT_TIMEZONE } from '@/lib/ohsumi/timezone'
@@ -268,7 +268,10 @@ export function ListView({
               // (GAS側のupdateTaskStatusはisActingFullAdmin/担当者のみ許可) ため
               // canChangeには含めない。確認者専用の操作(承認)はタスク詳細
               // ドロワー側の専用ボタンで行う運用（item: 確認者権限判定の是正）
-              const canChange = isFullAdmin || isAssignee
+              // 不要のタスクを戻せるのは、作成者・確認者・プロジェクトの責任者・全権管理者(不要にするのはタスクの詳細から。理由が要る)
+              const canChange = t.status === 'cancelled'
+                ? canMarkTaskUnneeded(t, currentUser?.id, isFullAdmin, projects)
+                : isFullAdmin || isAssignee
               const hasReviewers = taskReviewerIds.length > 0
               const isReviewTarget = currentUser ? reviewTargets(t, members, roles).ids.includes(currentUser.id) : false
               const statusOptions = allowedStatusOptions(isFullAdmin, isReviewer, hasReviewers, isAssignee, isReviewTarget)
@@ -345,6 +348,9 @@ export function ListView({
                           {statusOptions.map((s) => (
                             <option key={s} value={s}>{tr(STATUS_KEY[s])}</option>
                           ))}
+                          {!statusOptions.includes(t.status) && (
+                            <option value={t.status}>{tr(STATUS_KEY[t.status])}</option>
+                          )}
                         </select>
                       ) : (
                         <span className="text-xs text-muted-foreground">{tr(STATUS_KEY[t.status])}</span>

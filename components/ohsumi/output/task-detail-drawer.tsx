@@ -45,9 +45,10 @@ import {
   type TaskRetrospective,
   type TaskStatus,
   type TaskVisibility,
+  isClosedStatus,
 } from '@/lib/ohsumi/types'
 import { formatDeadlineFull, formatDateTime, googleCalendarUrl, googleCalendarAllDayUrl, isOverdue, getDepartmentTopsBySegment, directManagersOf, memberWorkloadCapacity, computeAvgSkillPoints, computeBaseSkillPoints, isSafeHttpUrl, todayStr, isActiveMember } from '@/lib/ohsumi/utils'
-import { allowedStatusOptions, canChangeTaskStatus, currentReviewApprovals, reviewApprovalsNeeded, reviewTargets } from '@/lib/ohsumi/permissions'
+import { allowedStatusOptions, canChangeTaskStatus, canMarkTaskUnneeded, currentReviewApprovals, reviewApprovalsNeeded, reviewTargets } from '@/lib/ohsumi/permissions'
 import { isTopRoleRef } from '@/lib/ohsumi/roles'
 import { useI18n, STATUS_KEY, DIFFICULTY_KEY, PRIORITY_KEY, IMPORTANCE_KEY, SCHEDULE_ANSWER_KEY, departmentLabel, type TranslationKey } from '@/lib/ohsumi/i18n'
 import { TranslatedText } from '@/components/ohsumi/translated-text'
@@ -167,6 +168,7 @@ export function TaskDetailDrawer({
     updatePriority,
     setBlocker,
     setHoldReason,
+    markTaskUnneeded,
     addDeliverable,
     removeDeliverable,
     addComment,
@@ -288,6 +290,10 @@ export function TaskDetailDrawer({
               toast(tr('taskDrawer.blocker.cleared'))
             }}
             onSetHoldReason={(note) => setHoldReason(task.id, note)}
+            onMarkUnneeded={(reason) => {
+              markTaskUnneeded(task.id, reason)
+              toast(tr('taskDrawer.unneeded.doneToast'))
+            }}
             onOpenHandoff={() => setHandoffOpen(true)}
             onOpenAward={() => setAwardOpen(true)}
             onAddDeliverable={(label, url) => addDeliverable(task.id, label, url)}
@@ -463,7 +469,7 @@ export function TaskDetailDrawer({
               {members
                 .filter((m) => !topIds.has(m.id) && isActiveMember(m))
                 .map((m) => {
-                  const activeCount = tasks.filter((t) => t.assigneeIds.includes(m.id) && t.status !== 'done').length
+                  const activeCount = tasks.filter((t) => t.assigneeIds.includes(m.id) && !isClosedStatus(t.status)).length
                   const capacity = memberWorkloadCapacity(m.id, workloadTasks, undefined, workloadRules)
                   return { m, activeCount, capacity }
                 })
@@ -1196,6 +1202,7 @@ function DrawerBody({
   onOpenBlocker,
   onClearBlocker,
   onSetHoldReason,
+  onMarkUnneeded,
   onOpenHandoff,
   onUpdateName,
   onUpdateDescription,
@@ -1251,6 +1258,7 @@ function DrawerBody({
   onOpenBlocker: () => void
   onClearBlocker: () => void
   onSetHoldReason: (note: string | null) => void
+  onMarkUnneeded: (reason: string) => void
   onOpenHandoff: () => void
   onUpdateName: (name: string) => void
   onUpdateDescription: (description: string) => void
@@ -1292,8 +1300,14 @@ function DrawerBody({
   })
   const isAssignee = !!currentUserId && task.assigneeIds.includes(currentUserId)
   const canChangeStatus = canChangeTaskStatus(isFullAdmin, isAssignee)
+  // 不要にする・不要から戻す: 作成者・確認者・プロジェクトの責任者・全権管理者(担当者だけではできない)
+  const canMarkUnneeded = canMarkTaskUnneeded(task, currentUserId, isFullAdmin, projects)
+  const isUnneeded = task.status === 'cancelled'
+  const canEditStatus = isUnneeded ? canMarkUnneeded : canChangeStatus
+  const [unneededOpen, setUnneededOpen] = useState(false)
+  const [unneededReason, setUnneededReason] = useState('')
   // 前提タスクが残っていると「完了」にはできない
-  const incompleteDeps = dependsOnTasks.filter((d) => d.status !== 'done')
+  const incompleteDeps = dependsOnTasks.filter((d) => !isClosedStatus(d.status))
   // 進捗を書けるのは、GAS と同じく担当者・確認者・作成者・全権管理者(TASK_OWNER_SCOPED_ACTIONS)
   const canUpdateProgress =
     isFullAdmin || isAssignee || (!!currentUserId && ((task.reviewerIds ?? []).includes(currentUserId) || task.createdById === currentUserId))
@@ -1439,7 +1453,7 @@ function DrawerBody({
             </p>
             <div className="mt-1 flex items-center gap-1.5">
               <StatusDot status={task.status} />
-              {canChangeStatus ? (
+              {canEditStatus ? (
                 <select
                   value={task.status}
                   onChange={(e) => {
@@ -1461,6 +1475,16 @@ function DrawerBody({
                 <span className="text-base font-semibold">{t(STATUS_KEY[task.status])}</span>
               )}
             </div>
+            {canMarkUnneeded && !isUnneeded && !unneededOpen && (
+              <button
+                type="button"
+                onClick={() => setUnneededOpen(true)}
+                className="mt-1 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline"
+                data-testid="mark-unneeded"
+              >
+                {t('taskDrawer.unneeded.open')}
+              </button>
+            )}
             {incompleteDeps.length > 0 && (
               <p className="mt-1 flex items-center gap-1 text-[11px] text-warning">
                 <TriangleAlert className="size-3" />
@@ -1602,6 +1626,75 @@ function DrawerBody({
             <FileText className="size-3.5" />
             {t('taskDrawer.viewSourceInput')}
           </button>
+        )}
+
+        {/* 不要にする理由の入力(作成者・確認者・プロジェクトの責任者・全権管理者。理由は必須) */}
+        {unneededOpen && !isUnneeded && (
+          <div className="mt-4 rounded-xl border border-border bg-secondary/40 p-3.5" data-testid="unneeded-form">
+            <label htmlFor="unneeded-reason" className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('taskDrawer.unneeded.reasonLabel')}
+            </label>
+            <textarea
+              id="unneeded-reason"
+              value={unneededReason}
+              onChange={(e) => setUnneededReason(e.target.value)}
+              maxLength={1000}
+              rows={2}
+              placeholder={t('taskDrawer.unneeded.reasonPlaceholder')}
+              className="mt-1 w-full resize-none rounded-md border border-border bg-card p-2 text-sm outline-none placeholder:text-muted-foreground/50 focus:border-primary"
+            />
+            <p className="mt-1 text-[11px] text-muted-foreground">{t('taskDrawer.unneeded.notice')}</p>
+            <div className="mt-2 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setUnneededOpen(false)
+                  setUnneededReason('')
+                }}
+                className="rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-secondary"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={!unneededReason.trim()}
+                onClick={() => {
+                  onMarkUnneeded(unneededReason.trim())
+                  setUnneededOpen(false)
+                  setUnneededReason('')
+                }}
+                className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+              >
+                {t('taskDrawer.unneeded.confirm')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 不要にした理由・日・人 */}
+        {isUnneeded && (
+          <div className="mt-4 rounded-xl border border-border bg-secondary/40 p-3.5" data-testid="unneeded-reason">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('taskDrawer.unneeded.reasonLabel')}
+            </p>
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm">
+              {task.cancelReason?.note || <span className="text-muted-foreground">{t('common.notSet')}</span>}
+            </p>
+            {task.cancelReason && (
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {t('taskDrawer.unneeded.by', {
+                  date: task.cancelReason.since,
+                  name: (() => {
+                    const m = members.find((x) => x.id === task.cancelReason!.byId)
+                    return m ? m.displayName || m.name : t('taskDrawer.unneeded.unknownMember')
+                  })(),
+                })}
+              </p>
+            )}
+            {canMarkUnneeded && (
+              <p className="mt-1 text-[11px] text-muted-foreground">{t('taskDrawer.unneeded.revertHint')}</p>
+            )}
+          </div>
         )}
 
         {/* 点10: ステータスが保留のときの理由。ブロッカーと同じく本人/管理者が
@@ -2713,7 +2806,7 @@ function ScheduleSection({
   }
 
   const isInvited = !!currentUserId && !!schedule?.invitedIds.includes(currentUserId)
-  const canRespond = isInvited && task.status !== 'done'
+  const canRespond = isInvited && !isClosedStatus(task.status)
   const canSubmitResponse =
     !!schedule && schedule.candidates.every((c) => !!responseDraft[c.id])
 
@@ -3028,7 +3121,7 @@ function FormSection({
   }
 
   const isInvited = !!currentUserId && !!form?.invitedIds.includes(currentUserId)
-  const canRespond = isInvited && task.status !== 'done'
+  const canRespond = isInvited && !isClosedStatus(task.status)
   const canSubmitResponse =
     !!form && form.fields.every((f) => !f.required || !!formAnswerText(responseDraft[f.id]))
 

@@ -896,6 +896,9 @@ var TASKS_HEADERS = [
   'related_review_task_id', // APR-007: このタスクが確認タスクである場合、確認対象の元タスクのid
   'hold_reason_note',  // 保留の理由(ステータスを保留にしたときのメモ)
   'hold_reason_since', // 保留にした日(YYYY-MM-DD)
+  'cancel_reason_note',  // 不要にした理由(45-task-unneeded.gs。状態が不要の時だけ)
+  'cancel_reason_since', // 不要にした日(YYYY-MM-DD)
+  'cancelled_by',        // 不要にした人(メンバーID)
   'calendar_event_id', // カレンダーの予定の ID(syncCalendarForTask_ が書く。画面には返さない)
   'deleted_at',        // ゴミ箱に入れた日時(ISO)。空なら使っているタスク。30日後に毎日の処理が行を消す
   'deleted_by',        // ゴミ箱に入れた人(メンバーID)
@@ -953,8 +956,8 @@ var DISCORD_WEBHOOK_PROPERTY_KEY = 'discord_webhook_url'
 // lib/ohsumi/codes.test.ts で確かめる)。
 var VALUE_CODES = {
   status: {
-    codes: ['todo', 'hold', 'progress', 'support', 'review', 'fix', 'done'],
-    sheetLabels: { todo: '未着手', hold: '保留', progress: '進行中', support: 'サポート必要', review: '確認待ち', fix: '修正中', done: '完了' },
+    codes: ['todo', 'hold', 'progress', 'support', 'review', 'fix', 'done', 'cancelled'],
+    sheetLabels: { todo: '未着手', hold: '保留', progress: '進行中', support: 'サポート必要', review: '確認待ち', fix: '修正中', done: '完了', cancelled: '不要' },
     aliases: {},
     fallback: 'progress',
   },
@@ -1003,6 +1006,13 @@ var VALUE_CODES = {
 }
 
 // どの形式の値(コード・移行前の日本語・別名)でも、コードにそろえる
+// 終わったタスクの状態か(完了・不要)。期限超過・催促・未完了の数・カレンダーの予定から外す時に使う。
+// 完了の数・点数・スキルの実績は 'done' だけで数える(不要は入れない。45-task-unneeded.gs)
+function isClosedStatus_(value) {
+  var s = normalizeCode_('status', value)
+  return s === 'done' || s === 'cancelled'
+}
+
 function normalizeCode_(kind, value) {
   var table = VALUE_CODES[kind]
   var v = value === null || value === undefined ? '' : String(value).trim()
@@ -2424,7 +2434,7 @@ var SETUP_CODE_LENGTH = 16
 // レジストリに伝える、この GAS の版(Orgs の gas_version)。日付の形「YYYY.MM.DD-N」。
 // このファイルを変えたら pnpm gas:version で上げる(上げ忘れると lib/ohsumi/gas-version.test.ts が失敗する)。
 // 出した版は、レジストリの KNOWN_GAS_VERSIONS にも足す
-var OHSUMI_GAS_VERSION = '2026.10.24-7'
+var OHSUMI_GAS_VERSION = '2026.12.25-1'
 
 function sha256HexOf_(text) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8)
@@ -4725,6 +4735,7 @@ function authorizeAction_(acting, action, body) {
     'claimSkillTransferCode',
     'updateTaskWikiPages',     // タスクにつなぐナレッジのページ(担当者・確認者・作成者・全権管理者: TASK_OWNER_SCOPED_ACTIONS)
     'setHoldReason',           // 保留理由の設定は担当者(または管理者)が本人操作
+    'markTaskUnneeded',        // タスクを不要にする(作成者・確認者・プロジェクトの責任者・全権管理者だけ。下記でチェック)
     'submitQuizResult',        // 検定の受験はログイン済み誰でも
     'submitExpenseApplication',// 経費申請はログイン済み誰でも
     'withdrawExpense',         // 取り下げは本人（下層でチェック）
@@ -4772,9 +4783,22 @@ function authorizeAction_(acting, action, body) {
     // 確認者がいて、確認者の承認が必要な数に届いていないタスクは、確認者の「完了」は承認として記録し、
     // 担当者の「完了」は確認待ちにする(13-write-actions.gs)。確認者でも担当者でもない全権管理者は、
     // 「完了」にできない(1人の管理者が、複数の確認者の承認を飛ばさないように。代表は上で許可済み)
+    // 不要にする・不要から戻す: 作成者・確認者・プロジェクトの責任者・全権管理者だけ(担当者だけではできない。45-task-unneeded.gs)
+    if (action === 'markTaskUnneeded') {
+      var unneededTask = authFindRow_(SHEET_TASKS, String(body.taskId || ''))
+      if (!unneededTask) throw userError_('対象のタスクが見つかりません。')
+      if (!canMarkTaskUnneeded_(unneededTask, acting)) {
+        throw userError_('「不要」にできるのは、このタスクの作成者・確認者・プロジェクトの責任者・管理者だけです。')
+      }
+    }
     if (action === 'updateTaskStatus') {
       var taskId = String(body.taskId || '')
       var task = authFindRow_(SHEET_TASKS, taskId)
+      var fromUnneeded = !!task && normalizeCode_('status', task.status) === 'cancelled'
+      if (fromUnneeded && !canMarkTaskUnneeded_(task, acting)) {
+        throw userError_('「不要」から戻せるのは、このタスクの作成者・確認者・プロジェクトの責任者・管理者だけです。')
+      }
+      // 不要から戻す人(上で確かめた)は、担当者でなくても戻せる(完了にする時は、下の完了の決まりも通す)
       if (body.status === 'done') {
         if (!isActingFullAdmin_(acting)) {
           if (!task || doneStatusFor_(task, acting) === null) {
@@ -4786,7 +4810,7 @@ function authorizeAction_(acting, action, body) {
             throw userError_('確認者の承認が必要な数に届いていないため、「完了」にできません。確認者の承認で完了になります。')
           }
         }
-      } else if (!isActingFullAdmin_(acting)) {
+      } else if (!isActingFullAdmin_(acting) && !fromUnneeded) {
         // 「完了」以外のステータス変更は担当者のみ許可
         if (task) {
           var assigneeIds = String(task.assignee_id || '').split(',').map(function (s) { return s.trim() }).filter(Boolean)
@@ -4980,6 +5004,7 @@ var TASK_ANY_MEMBER_ACTIONS = {
   createTasks: '新しいタスクの登録。一般のメンバーが作るタスクは承認待ち(確認タスク・日程調整/フォームのクイック追加は除く。prepareCreateTasks_)。既存のタスクは書き換えない',
   updateTaskStatus: '担当者だけが状態を変えられ、完了にできるのは確認者だけ(authorizeAction_ で確かめる)。担当者の決まっていないタスクは、誰でも着手できる',
   approveTaskReview: '確認者だけが承認できる(authorizeAction_ で確かめる)',
+  markTaskUnneeded: '作成者・確認者・プロジェクトの責任者・全権管理者だけが不要にできる(authorizeAction_ で確かめる。45-task-unneeded.gs)',
   updateComments: 'タスクを見られる人は誰でもコメントできる。他人のコメントは変え・消せない(validateCommentsUpdate_)',
   applyToOpenBid: '公募への応募・取り下げ。自分の分しか変えられない(authorizeAction_ で確かめる)',
   checkAndGenerateRecurringTasks: '定期タスクを、保存した規則どおりに作るだけ(内容は画面から受け取らない)',
@@ -5924,6 +5949,8 @@ function runWriteAction_(body, actingMember) {
       // body.status は入口でコードにそろえている(normalizeRequestCodes_)
       ;(function () {
         var nextStatus = body.status
+        // 不要は markTaskUnneeded でだけ入れる(理由が要るため。代表も同じ)
+        if (nextStatus === 'cancelled') throw userError_('「不要」にする時は、理由を書いてください。')
         var wasReview = false
         var routedToApproval = false
         if (nextStatus === 'done') {
@@ -5959,11 +5986,15 @@ function runWriteAction_(body, actingMember) {
         // 確認待ちから進行中・修正中などに戻した時(確認待ち・完了以外にした時)は、確認者の承認の記録を消す
         // (次に確認待ちにした時に、前の回の承認で完了にならないように)
         if (nextStatus !== 'review' && nextStatus !== 'done') statusFields.review_approvals_json = ''
+        // 不要から戻しても、不要にした理由・日・人は残す(保留の理由と同じ。画面は状態が不要の時だけ出す。45-task-unneeded.gs)
         result = updateTaskFields_(body.taskId, statusFields)
         if (nextStatus !== body.status && result && typeof result === 'object') result.status = nextStatus
         // 確認待ちは、確認する人(reviewTargets_)に知らせる(確認者の承認を記録しただけで、もともと確認待ちだった時は知らせ直さない)
         if (nextStatus === 'review' && !(routedToApproval && wasReview)) notifyReview_(body.taskId)
       })()
+      break
+    case 'markTaskUnneeded':
+      result = markTaskUnneeded_(body, actingMember)
       break
     case 'assignTask':
       result = updateTaskFields_(body.taskId, {
@@ -7113,6 +7144,8 @@ function importTaskValues_(t, id, idOfTemp, activeMembers, today) {
     var known = table.codes.indexOf(raw) >= 0 || table.codes.some(function (c) { return table.sheetLabels[c] === raw })
     if (!known) throw userError_('「' + title + '」の状態「' + raw + '」は使えません。')
     status = normalizeCode_('status', raw)
+    // 不要は、理由と一緒に markTaskUnneeded でだけ入れる
+    if (status === 'cancelled') throw userError_('「' + title + '」は、不要の状態では取り込めません。取り込んだ後に、理由を書いて不要にしてください。')
   }
   out.status = sheetCode_('status', status)
   if (status === 'done') {
@@ -7284,7 +7317,7 @@ function completeRelatedReviewTasks_(originalTaskId) {
   if (relCol < 0 || sheet.getLastRow() <= 1) return
   var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues()
   for (var i = 0; i < rows.length; i++) {
-    if (String(rows[i][relCol] || '') === String(originalTaskId) && normalizeCode_('status', rows[i][statusCol]) !== 'done') {
+    if (String(rows[i][relCol] || '') === String(originalTaskId) && !isClosedStatus_(rows[i][statusCol])) {
       updateRowFields_(SHEET_TASKS, String(rows[i][idCol]), {
         status: sheetCode_('status', 'done'),
         completed_date: todayStr_(),
@@ -8758,8 +8791,8 @@ function calendarSyncHints_(fields, before) {
   var keys = Object.keys(fields || {})
   var touches = keys.some(function (k) { return CALENDAR_TASK_FIELDS.indexOf(k) >= 0 })
   if (!touches && keys.indexOf('status') >= 0) {
-    // 状態は、完了にした時・完了から戻した時だけ(ほかの状態の変化では予定は変わらない)
-    touches = normalizeCode_('status', fields.status) === 'done' || normalizeCode_('status', before && before.status) === 'done'
+    // 状態は、完了・不要にした時・そこから戻した時だけ(ほかの状態の変化では予定は変わらない)
+    touches = isClosedStatus_(fields.status) || isClosedStatus_(before && before.status)
   }
   if (!touches) return null
   return { oldDueDate: before ? calendarDateStr_(before.due_date) : '', oldTitle: before ? String(before.title || '') : '' }
@@ -8793,7 +8826,7 @@ function syncCalendarForTaskUnmeasured_(taskId, hints) {
     // 承認待ちのタスクは、まだ予定を入れない(招待のメールを送らない)。承認した時に合わせる(approval_status は CALENDAR_TASK_FIELDS)
     var pendingApproval = normalizeCode_('approval', task.approval_status) === 'pending'
     var wanted = !hints.remove && !!dueDate && guests.length > 0 && !task.deleted_at && !pendingApproval &&
-      normalizeCode_('status', task.status) !== 'done'
+      !isClosedStatus_(task.status)
 
     var cal = CalendarApp.getDefaultCalendar()
     var title = CALENDAR_PREFIX_OHSUMI + task.title
@@ -9700,13 +9733,13 @@ function withdrawCleanupRoles_(memberId) {
     var next = list.filter(function (id) { return id !== memberId })
     return next.length === list.length ? null : next.join(',')
   }
-  // タスクの確認者(完了したタスクは記録として残す)
+  // タスクの確認者(完了・不要のタスクは記録として残す)
   try {
     var ts = getSheet_(SHEET_TASKS), th = headerRow_(ts), tv = ts.getDataRange().getValues()
     var c = function (n) { return th.indexOf(n) }
     for (var i = 1; i < tv.length; i++) {
       var row = tv[i]
-      if (normalizeCode_('status', row[c('status')]) === 'done') continue
+      if (isClosedStatus_(row[c('status')])) continue
       var fields = {}
       if (c('reviewer_ids') >= 0) {
         var next = dropId(row[c('reviewer_ids')])
@@ -11020,8 +11053,8 @@ function notifyOverdueTasksToAssignees_() {
     rows.forEach(function (r) {
       var due = cellDateStr_(r[dueCol])
       var status = String(r[statusCol] || '')
-      // 完了・確認待ち(担当者はもう提出した)のタスクは、担当者に催促しない
-      if (!due || due >= today || ['done', 'review'].indexOf(normalizeCode_('status', status)) >= 0) return
+      // 完了・不要・確認待ち(担当者はもう提出した)のタスクは、担当者に催促しない
+      if (!due || due >= today || isClosedStatus_(status) || normalizeCode_('status', status) === 'review') return
       if (headers.indexOf('deleted_at') >= 0 && String(r[headers.indexOf('deleted_at')] || '') !== '') return
       // 承認待ち(まだ承認されていない)のタスクも催促しない
       if (apprCol >= 0 && normalizeCode_('approval', r[apprCol]) === 'pending') return
@@ -11419,7 +11452,7 @@ function notifyOverdueTasksToDiscord_() {
         if (isTrashedTask_(t)) return false
         // 承認待ち(まだ承認されていない)のタスクは、チャンネルには出さない
         if (normalizeCode_('approval', t.approval_status) === 'pending') return false
-        return t.due && t.due < today && normalizeCode_('status', t.status) !== 'done'
+        return t.due && t.due < today && !isClosedStatus_(t.status)
       })
     if (overdue.length === 0) return
     notifyChat_(overdueChatText_(overdue))
@@ -12741,6 +12774,7 @@ var READ_POLICY = {
       progress_history_json: 'all', deliverables_json: 'all', history_json: 'all',
       comments_json: 'all', retrospective_json: 'all', schedule_json: 'all', form_json: 'all',
       blocker_note: 'all', blocker_since: 'all', hold_reason_note: 'all', hold_reason_since: 'all',
+      cancel_reason_note: 'all', cancel_reason_since: 'all', cancelled_by: 'all',
       completed_date: 'all', actual_hours: 'all', awarded_points_json: 'all',
       required_approvals: 'all', required_skill_levels_json: 'all', review_approvals_json: 'all',
       open_bid_applicant_ids: 'all', related_review_task_id: 'all', calendar_event_id: 'none',
@@ -14336,7 +14370,7 @@ var WITHDRAWN_MEMBER_MESSAGE = 'このアカウントは退会しています。
 // 消した後も Members に残す列(これ以外は空にする)
 var MEMBER_COLUMNS_KEPT_AFTER_PURGE = ['id', 'name', 'role', 'inactive', 'withdrawn_at', 'purge_at', 'personal_data_purged_at']
 // 退会の時に担当を残すタスクの状態(それ以外は未アサインに戻す)
-var WITHDRAW_KEEP_ASSIGNEE_STATUSES = ['done', 'review']
+var WITHDRAW_KEEP_ASSIGNEE_STATUSES = ['done', 'review', 'cancelled']
 // 消した人の ID の一覧(スクリプトプロパティ)。1つの値は 9KB までなので、PURGED_IDS_CHUNK 文字ずつに分ける
 var PURGED_IDS_PREFIX = 'PURGED_PERSONAL_DATA_'
 var PURGED_IDS_CHUNK = 8000
@@ -15336,8 +15370,8 @@ function metricsSnapshot_(nowMs) {
   var sum = function (k) { return last7.reduce(function (n, d) { return n + d[k] }, 0) }
   var parseList = function (v) { try { var a = JSON.parse(String(v || '[]')); return Array.isArray(a) ? a : [] } catch (e) { return [] } }
   var parseObj = function (v) { try { var o = JSON.parse(String(v || '{}')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {} } catch (e) { return {} } }
-  // 期限を過ぎた日数(完了していないタスク。今日より前の期限だけ)
-  var overdueDays = tasks.filter(function (t) { var d = String(t.due_date || '').slice(0, 10); return !isDone(t) && d && d < today }).map(function (t) {
+  // 期限を過ぎた日数(完了・不要でないタスク。今日より前の期限だけ)
+  var overdueDays = tasks.filter(function (t) { var d = String(t.due_date || '').slice(0, 10); return !isClosedStatus_(t.status) && d && d < today }).map(function (t) {
     return Math.max(1, Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(String(t.due_date).slice(0, 10) + 'T00:00:00Z')) / day))
   }).filter(function (n) { return isFinite(n) })
   // 1on1 は両方のメンバーの記録に入ることがあるので、記録の ID で1回だけ数える
@@ -17699,7 +17733,7 @@ function buildMyDigest_(data, memberId, range, today) {
     if (!String(t.id || '') || String(t.deleted_at || '') !== '') return
     if (!canViewTaskRow_(viewer, t)) return
     var status = normalizeCode_('status', t.status)
-    if (status === 'done') return
+    if (isClosedStatus_(status)) return
     var due = String(t.due_date || '').slice(0, 10)
     var role = null
     var invite = digestInviteOf_(t, me)
@@ -18862,4 +18896,46 @@ function removeTransferredSkills_(memberId, transferId) {
   })
   return { removed: String(hit.transferId),
     member: { skillPoints: points, skillLevels: parseJsonCell_(row.skill_levels_json, []) || [], qualifications: quals, externalSkills: rest } }
+}
+// ---- タスクを「不要」にする ----
+//
+// やらないと決めたタスクを、消さずに記録として残す。状態のコードは cancelled(シートの表示は「不要」)。
+//   できる人: 作成者・確認者・プロジェクトの責任者・全権管理者(担当者だけでは不要にできない。canMarkTaskUnneeded_)
+//   理由は必ず書く(cancel_reason_note。CANCEL_REASON_MAX 文字まで)。不要にした日(cancel_reason_since)・人(cancelled_by)も残す
+//   数え方: 終わったタスクとして扱う(期限超過・催促・稼働・未完了の数・カレンダーの予定から外す。isClosedStatus_)。
+//          完了ではないので、完了の数・点数・スキルの実績には入れない(completed_date は空にする)
+//   不要から別の状態に戻すのも、同じ人だけ(updateTaskStatus。10-authorize.gs)。戻しても理由・日・人は残す(保留の理由と同じ。
+//   画面は状態が不要の時だけ出す。もう一度不要にすると書き換える)
+// 古い GAS は cancelled を知らず、updateTaskStatus で送ると進行中として書いてしまう。そのため画面は、不要にする時だけ
+// この操作(markTaskUnneeded)で送る(古い GAS は知らない操作として断る)
+var CANCEL_REASON_MAX = 1000
+var CANCEL_COLUMNS = ['cancel_reason_note', 'cancel_reason_since', 'cancelled_by']
+
+// 不要にできる人か(不要から戻せる人も同じ)
+function canMarkTaskUnneeded_(task, acting) {
+  if (!task || !acting) return false
+  if (isActingFullAdmin_(acting)) return true
+  var id = String(acting.id)
+  if (String(task.creator_id || '').trim() === id) return true
+  if (taskReviewerIds_(task).indexOf(id) >= 0) return true
+  return isProjectOwner_(task.project_id, acting)
+}
+
+// { taskId, reason }
+function markTaskUnneeded_(body, acting) {
+  var reason = String(body.reason || '').trim()
+  if (!reason) throw userError_('不要にする理由を書いてください。')
+  if (reason.length > CANCEL_REASON_MAX) throw userError_('不要にする理由は' + CANCEL_REASON_MAX + '文字までです。')
+  var task = findRow_(SHEET_TASKS, String(body.taskId || ''))
+  if (!task) throw userError_('対象のタスクが見つかりません。')
+  ensureSheetHeaders_(SpreadsheetApp.getActiveSpreadsheet(), SHEET_TASKS, CANCEL_COLUMNS)
+  return updateTaskFields_(String(body.taskId), {
+    status: sheetCode_('status', 'cancelled'),
+    last_activity: todayStr_(),
+    completed_date: '',
+    review_approvals_json: '',
+    cancel_reason_note: reason,
+    cancel_reason_since: todayStr_(),
+    cancelled_by: String(acting.id),
+  })
 }

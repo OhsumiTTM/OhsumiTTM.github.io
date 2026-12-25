@@ -1,5 +1,6 @@
 'use client'
 
+import { isClosedStatus } from '@/lib/ohsumi/types'
 import { useMemo, useState } from 'react'
 import * as XLSX from 'xlsx'
 import { useOhsumi } from '@/lib/ohsumi/store'
@@ -195,7 +196,7 @@ export function AdminMembers() {
   }
 
   const activeCount = (m: Member) =>
-    tasks.filter((t) => t.assigneeIds.includes(m.id) && t.status !== 'done').length
+    tasks.filter((t) => t.assigneeIds.includes(m.id) && !isClosedStatus(t.status)).length
 
   // 全メンバーが持つ「成長したい領域」の一覧 — 詳細検索の選択肢に使う
   const allDesiredAreas = useMemo(

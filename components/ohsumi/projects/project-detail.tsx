@@ -41,7 +41,9 @@ export function ProjectDetail({ id }: { id: string }) {
   const done = pt.filter((t) => t.status === 'done').length
   const waiting = pt.filter((t) => t.status === 'review').length
   const overdue = pt.filter((t) => isOverdue(t, currentUser?.timezone ?? DEFAULT_TIMEZONE)).length
-  const completion = pt.length ? Math.round((done / pt.length) * 100) : 0
+  // 不要のタスクは、完了率の分母に入れない
+  const counted = pt.filter((t) => t.status !== 'cancelled').length
+  const completion = counted ? Math.round((done / counted) * 100) : 0
   const projMembers = getProjectMembers(id)
   const owner = members.find((m) => m.id === project.ownerId)
   // ナレッジのページをつなげるのは、GAS と同じく責任者・代表・管理者(担当プロジェクトが決まっている管理者は、その範囲だけ)

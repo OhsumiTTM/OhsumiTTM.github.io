@@ -1,4 +1,4 @@
-export type TaskStatus = 'todo' | 'hold' | 'progress' | 'support' | 'review' | 'fix' | 'done'
+export type TaskStatus = 'todo' | 'hold' | 'progress' | 'support' | 'review' | 'fix' | 'done' | 'cancelled'
 
 import { VALUE_CODES, type CodeOf } from './codes'
 
@@ -710,6 +710,12 @@ export interface Task {
     note: string
     since: string // YYYY-MM-DD
   }
+  // 「不要」にした理由・日・人(gas/src/45-task-unneeded.gs)。不要から戻しても残す(保留の理由と同じ。画面は不要の時だけ出す)
+  cancelReason?: {
+    note: string
+    since: string // YYYY-MM-DD
+    byId: string
+  }
   // links to where the finished work lives (Drive/Canva/GitHub/Figma/…) —
   // also reused on the assignee's achievements page
   deliverables?: TaskDeliverable[]
@@ -870,7 +876,16 @@ export const STATUS_ORDER: TaskStatus[] = [
   'review',
   'fix',
   'done',
+  'cancelled',
 ]
+
+/**
+ * 終わったタスクの状態か(完了・不要)。期限超過・稼働・未完了の数から外す時に使う。
+ * 完了の数・点数・スキルの実績は 'done' だけで数える(不要は入れない。gas/src/45-task-unneeded.gs)
+ */
+export function isClosedStatus(status: TaskStatus | undefined | null): boolean {
+  return status === 'done' || status === 'cancelled'
+}
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   todo: '未着手',
@@ -880,6 +895,7 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
   review: '確認待ち',
   fix: '修正中',
   done: '完了',
+  cancelled: '不要',
 }
 
 export const STATUS_COLOR: Record<TaskStatus, string> = {
@@ -890,6 +906,7 @@ export const STATUS_COLOR: Record<TaskStatus, string> = {
   review: 'var(--status-review)',
   fix: 'var(--status-fix)',
   done: 'var(--status-done)',
+  cancelled: 'var(--status-cancelled)',
 }
 
 export const DIFFICULTY_LABEL: Difficulty[] = [...VALUE_CODES.difficulty.codes]

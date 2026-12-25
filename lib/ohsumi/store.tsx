@@ -80,7 +80,7 @@ import type {
   NotifyFrequency,
   PermissionOverride,
 } from './types'
-import { UNCATEGORIZED_DEPARTMENT, type TaskVisibility } from './types'
+import { UNCATEGORIZED_DEPARTMENT, isClosedStatus, type TaskVisibility } from './types'
 import {
   UNCATEGORIZED_NAME,
   defaultDepartments,
@@ -576,6 +576,8 @@ interface OhsumiContextValue extends OhsumiState {
   updateReviewer: (id: string, reviewerId: string | null) => void
   setBlocker: (id: string, note: string | null) => void
   setHoldReason: (id: string, note: string | null) => void
+  // タスクを「不要」にする(理由は必須。作成者・確認者・プロジェクトの責任者・全権管理者だけ。gas/src/45-task-unneeded.gs)
+  markTaskUnneeded: (id: string, reason: string) => void
   // ナレッジのページをつなぐ(見られないページのリンクは GAS が残す。答えの並びで置き換える)
   setTaskWikiPages: (taskId: string, pageIds: string[]) => void
   // スキルの引き継ぎの結果(GAS が計算し直した点数・レベル・資格・引き継いだ分)を、画面のメンバーに入れる
@@ -3644,7 +3646,7 @@ export function OhsumiProvider({ children }: { children: React.ReactNode }) {
         // 同じ元タスクに紐づく未完了の確認タスクが既にあれば、新規生成しない
         // (確認待ち→修正中→再び確認待ち、のような行き来で重複生成されるのを防ぐ)
         const hasOpenConfirmTask = tasks.some(
-          (t) => t.relatedReviewTaskId === id && t.status !== 'done',
+          (t) => t.relatedReviewTaskId === id && !isClosedStatus(t.status),
         )
         if (original && reviewerIds.length > 0 && !hasOpenConfirmTask) {
           createReviewConfirmTask(original, reviewerIds)
@@ -3659,6 +3661,37 @@ export function OhsumiProvider({ children }: { children: React.ReactNode }) {
       return status
     },
     [tasks, members, roles, currentUserId, maybeCertifySkill, registerSkillsFromTask, appendHistory, runRemote, createReviewConfirmTask],
+  )
+
+  // タスクを「不要」にする。不要は updateTaskStatus では送らない(古い GAS は進行中として書いてしまうため。markTaskUnneeded は
+  // 古い GAS では知らない操作として断られる)
+  const markTaskUnneeded = useCallback(
+    (id: string, reason: string) => {
+      const note = reason.trim()
+      if (!note) return
+      const today = todayStr()
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === id
+            ? appendHistory(
+                {
+                  ...t,
+                  status: 'cancelled',
+                  lastActivity: today,
+                  completedDate: null,
+                  ...(t.reviewApprovals?.length ? { reviewApprovals: [] } : {}),
+                  cancelReason: { note, since: today, byId: currentUserId ?? '' },
+                },
+                'status',
+                t.status,
+                'cancelled',
+              )
+            : t,
+        ),
+      )
+      if (isRemoteConfigured) runRemote(remoteApi.markTaskUnneeded(id, note))
+    },
+    [appendHistory, currentUserId, runRemote],
   )
 
   const assignTask = useCallback(
@@ -4055,7 +4088,7 @@ export function OhsumiProvider({ children }: { children: React.ReactNode }) {
       setMembers((prev) => prev.map((m) => (m.id === memberId ? { ...m, inactive: true, withdrawnAt } : m)))
       setTasks((prev) =>
         prev.map((t) =>
-          t.assigneeIds.includes(memberId) && t.status !== 'done' && t.status !== 'review'
+          t.assigneeIds.includes(memberId) && !isClosedStatus(t.status) && t.status !== 'review'
             ? { ...t, assigneeIds: t.assigneeIds.filter((a) => a !== memberId) }
             : t,
         ),
@@ -4493,7 +4526,7 @@ export function OhsumiProvider({ children }: { children: React.ReactNode }) {
             }
             return applied.next
           }
-          if (willComplete && t.relatedReviewTaskId === taskId && t.status !== 'done') {
+          if (willComplete && t.relatedReviewTaskId === taskId && !isClosedStatus(t.status)) {
             return { ...t, status: 'done', completedDate: today, lastActivity: today }
           }
           return t
@@ -4655,7 +4688,7 @@ export function OhsumiProvider({ children }: { children: React.ReactNode }) {
             return !!r && t.schedule!.candidates.every((c) => !!r[c.id])
           })
           if (isRemoteConfigured) runRemote(remoteApi.updateTaskSchedule(id, nextSchedule))
-          if (allDone && t.status !== 'done') {
+          if (allDone && !isClosedStatus(t.status)) {
             const today = todayStr()
             if (isRemoteConfigured) {
               runRemote(remoteApi.updateTaskStatus(id, 'done'))
@@ -4777,7 +4810,7 @@ export function OhsumiProvider({ children }: { children: React.ReactNode }) {
           }
           const allDone = t.form.invitedIds.every((mid) => !!nextForm.responses[mid])
           if (isRemoteConfigured) runRemote(remoteApi.updateTaskForm(id, nextForm))
-          if (allDone && t.status !== 'done') {
+          if (allDone && !isClosedStatus(t.status)) {
             const today = todayStr()
             if (isRemoteConfigured) {
               runRemote(remoteApi.updateTaskStatus(id, 'done'))
@@ -5374,7 +5407,7 @@ export function OhsumiProvider({ children }: { children: React.ReactNode }) {
         }
       })
     visibleTasks
-      .filter((task) => task.assigneeIds.includes(currentUser.id) && task.status !== 'done')
+      .filter((task) => task.assigneeIds.includes(currentUser.id) && !isClosedStatus(task.status))
       .forEach((task) => {
         const dl = deadlineLevel(task, currentUser.timezone ?? DEFAULT_TIMEZONE)
         const deadlineDetailKey: Partial<Record<import('./utils').DeadlineLevel, import('./i18n').TranslationKey>> = {
@@ -5893,6 +5926,7 @@ export function OhsumiProvider({ children }: { children: React.ReactNode }) {
     approveTaskReview,
     setBlocker,
     setHoldReason,
+    markTaskUnneeded,
     setTaskWikiPages,
     applySkillTransferState,
     setProjectWikiPages,

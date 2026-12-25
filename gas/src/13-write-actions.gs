@@ -27,6 +27,8 @@ function runWriteAction_(body, actingMember) {
       // body.status は入口でコードにそろえている(normalizeRequestCodes_)
       ;(function () {
         var nextStatus = body.status
+        // 不要は markTaskUnneeded でだけ入れる(理由が要るため。代表も同じ)
+        if (nextStatus === 'cancelled') throw userError_('「不要」にする時は、理由を書いてください。')
         var wasReview = false
         var routedToApproval = false
         if (nextStatus === 'done') {
@@ -62,11 +64,15 @@ function runWriteAction_(body, actingMember) {
         // 確認待ちから進行中・修正中などに戻した時(確認待ち・完了以外にした時)は、確認者の承認の記録を消す
         // (次に確認待ちにした時に、前の回の承認で完了にならないように)
         if (nextStatus !== 'review' && nextStatus !== 'done') statusFields.review_approvals_json = ''
+        // 不要から戻しても、不要にした理由・日・人は残す(保留の理由と同じ。画面は状態が不要の時だけ出す。45-task-unneeded.gs)
         result = updateTaskFields_(body.taskId, statusFields)
         if (nextStatus !== body.status && result && typeof result === 'object') result.status = nextStatus
         // 確認待ちは、確認する人(reviewTargets_)に知らせる(確認者の承認を記録しただけで、もともと確認待ちだった時は知らせ直さない)
         if (nextStatus === 'review' && !(routedToApproval && wasReview)) notifyReview_(body.taskId)
       })()
+      break
+    case 'markTaskUnneeded':
+      result = markTaskUnneeded_(body, actingMember)
       break
     case 'assignTask':
       result = updateTaskFields_(body.taskId, {

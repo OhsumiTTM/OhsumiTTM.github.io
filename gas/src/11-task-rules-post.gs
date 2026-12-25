@@ -17,6 +17,7 @@ var TASK_ANY_MEMBER_ACTIONS = {
   createTasks: '新しいタスクの登録。一般のメンバーが作るタスクは承認待ち(確認タスク・日程調整/フォームのクイック追加は除く。prepareCreateTasks_)。既存のタスクは書き換えない',
   updateTaskStatus: '担当者だけが状態を変えられ、完了にできるのは確認者だけ(authorizeAction_ で確かめる)。担当者の決まっていないタスクは、誰でも着手できる',
   approveTaskReview: '確認者だけが承認できる(authorizeAction_ で確かめる)',
+  markTaskUnneeded: '作成者・確認者・プロジェクトの責任者・全権管理者だけが不要にできる(authorizeAction_ で確かめる。45-task-unneeded.gs)',
   updateComments: 'タスクを見られる人は誰でもコメントできる。他人のコメントは変え・消せない(validateCommentsUpdate_)',
   applyToOpenBid: '公募への応募・取り下げ。自分の分しか変えられない(authorizeAction_ で確かめる)',
   checkAndGenerateRecurringTasks: '定期タスクを、保存した規則どおりに作るだけ(内容は画面から受け取らない)',

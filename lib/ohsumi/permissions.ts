@@ -6,7 +6,7 @@
 import { ADMIN_SECTIONS, STATUS_ORDER } from './types'
 import { migrateAdminSections } from './admin-sections'
 import { isAdminRoleRef, isFullAdminRoleRef, restrictedSections, sameRole, type RoleDef } from './roles'
-import type { AdminSection, ApprovalRecord, ApprovalStep, Member, Role, Task, TaskImportance, TaskStatus } from './types'
+import type { AdminSection, ApprovalRecord, ApprovalStep, Member, Project, Role, Task, TaskImportance, TaskStatus } from './types'
 
 // 全権管理者: 最上位の役職、または制限の無い管理者の役職(roles.ts)。
 // See store.tsx's isFullAdminMember for the Member-object wrapper.
@@ -38,6 +38,24 @@ export function canChangeTaskStatus(isFullAdmin: boolean, isAssignee: boolean): 
   return isFullAdmin || isAssignee
 }
 
+/**
+ * タスクを「不要」にできる人か(不要から戻せる人も同じ)。作成者・確認者・プロジェクトの責任者・全権管理者。
+ * 担当者だけではできない(gas/src/45-task-unneeded.gs の canMarkTaskUnneeded_ と同じ決まり)
+ */
+export function canMarkTaskUnneeded(
+  task: Pick<Task, 'createdById' | 'reviewerIds' | 'reviewerId' | 'projectId'>,
+  userId: string | null | undefined,
+  isFullAdmin: boolean,
+  projects: Pick<Project, 'id' | 'ownerId'>[],
+): boolean {
+  if (isFullAdmin) return true
+  if (!userId) return false
+  if (task.createdById === userId) return true
+  const reviewerIds = task.reviewerIds ?? (task.reviewerId ? [task.reviewerId] : [])
+  if (reviewerIds.includes(userId)) return true
+  return projects.some((p) => p.id === task.projectId && p.ownerId === userId)
+}
+
 // Which status an assignee/full-admin/reviewer may set the task to. Every
 // status is reachable from every other status (no from-state restriction)
 // except 完了, which only a full admin (isActingFullAdmin) or reviewer can
@@ -59,6 +77,8 @@ export function allowedStatusOptions(
   isReviewTarget?: boolean,
 ): TaskStatus[] {
   return STATUS_ORDER.filter((s) => {
+    // 不要は、理由を書いて別に入れる(canMarkTaskUnneeded・markTaskUnneeded)
+    if (s === 'cancelled') return false
     if (s !== 'done') return true
     if (hasReviewers) return !!isAssignee && !isReviewer && !isFullAdmin
     return isFullAdmin || !!isReviewer || !!isReviewTarget || !!isAssignee

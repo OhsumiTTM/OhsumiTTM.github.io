@@ -188,6 +188,8 @@ function importTaskValues_(t, id, idOfTemp, activeMembers, today) {
     var known = table.codes.indexOf(raw) >= 0 || table.codes.some(function (c) { return table.sheetLabels[c] === raw })
     if (!known) throw userError_('「' + title + '」の状態「' + raw + '」は使えません。')
     status = normalizeCode_('status', raw)
+    // 不要は、理由と一緒に markTaskUnneeded でだけ入れる
+    if (status === 'cancelled') throw userError_('「' + title + '」は、不要の状態では取り込めません。取り込んだ後に、理由を書いて不要にしてください。')
   }
   out.status = sheetCode_('status', status)
   if (status === 'done') {
@@ -359,7 +361,7 @@ function completeRelatedReviewTasks_(originalTaskId) {
   if (relCol < 0 || sheet.getLastRow() <= 1) return
   var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues()
   for (var i = 0; i < rows.length; i++) {
-    if (String(rows[i][relCol] || '') === String(originalTaskId) && normalizeCode_('status', rows[i][statusCol]) !== 'done') {
+    if (String(rows[i][relCol] || '') === String(originalTaskId) && !isClosedStatus_(rows[i][statusCol])) {
       updateRowFields_(SHEET_TASKS, String(rows[i][idCol]), {
         status: sheetCode_('status', 'done'),
         completed_date: todayStr_(),

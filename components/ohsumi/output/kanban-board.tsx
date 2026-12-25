@@ -7,7 +7,7 @@ import { useOhsumi } from '@/lib/ohsumi/store'
 import { useToast } from '../toast'
 import { KanbanCard, KANBAN_CARD_FIELDS, type KanbanCardField } from './kanban-card'
 import { incompletePrerequisites } from '@/lib/ohsumi/utils'
-import { doneTransition } from '@/lib/ohsumi/permissions'
+import { canMarkTaskUnneeded, doneTransition } from '@/lib/ohsumi/permissions'
 import { cn } from '@/lib/utils'
 import { useI18n, STATUS_KEY } from '@/lib/ohsumi/i18n'
 
@@ -20,7 +20,7 @@ export function KanbanBoard({
   onOpenTask: (id: string) => void
   fields?: Set<KanbanCardField>
 }) {
-  const { updateTaskStatus, currentUser, visibleTasks, members, roles, isFullAdmin } = useOhsumi()
+  const { updateTaskStatus, currentUser, visibleTasks, members, roles, isFullAdmin, projects } = useOhsumi()
   const toast = useToast()
   const { t } = useI18n()
   const [draggingId, setDraggingId] = useState<string | null>(null)
@@ -29,6 +29,16 @@ export function KanbanBoard({
   const handleDrop = (status: TaskStatus) => {
     if (draggingId) {
       const draggingTask = visibleTasks.find((t) => t.id === draggingId)
+      const fromUnneeded = draggingTask?.status === 'cancelled'
+      if (status === draggingTask?.status) {
+        // 同じ列に落とした時は何もしない
+      } else if (status === 'cancelled') {
+        // 不要は理由が要るので、タスクを開いて「不要にする」から入れる
+        toast(t('kanban.board.unneededNeedsReasonToast'))
+        onOpenTask(draggingId)
+      } else if (fromUnneeded && draggingTask && !canMarkTaskUnneeded(draggingTask, currentUser?.id, isFullAdmin, projects)) {
+        toast(t('kanban.board.unneededRevertNotAllowedToast'))
+      } else
       // 「完了」へ動かせるのは担当者・確認する人・全権管理者。担当者が動かすと確認待ちになる(doneTransition)
       if (status === 'done' && draggingTask && !doneTransition(draggingTask, currentUser?.id, isFullAdmin, members, roles)) {
         toast(t('kanban.board.doneAdminOnlyToast'))

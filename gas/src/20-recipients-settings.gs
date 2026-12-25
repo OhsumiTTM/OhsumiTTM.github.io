@@ -369,13 +369,13 @@ function withdrawCleanupRoles_(memberId) {
     var next = list.filter(function (id) { return id !== memberId })
     return next.length === list.length ? null : next.join(',')
   }
-  // タスクの確認者(完了したタスクは記録として残す)
+  // タスクの確認者(完了・不要のタスクは記録として残す)
   try {
     var ts = getSheet_(SHEET_TASKS), th = headerRow_(ts), tv = ts.getDataRange().getValues()
     var c = function (n) { return th.indexOf(n) }
     for (var i = 1; i < tv.length; i++) {
       var row = tv[i]
-      if (normalizeCode_('status', row[c('status')]) === 'done') continue
+      if (isClosedStatus_(row[c('status')])) continue
       var fields = {}
       if (c('reviewer_ids') >= 0) {
         var next = dropId(row[c('reviewer_ids')])

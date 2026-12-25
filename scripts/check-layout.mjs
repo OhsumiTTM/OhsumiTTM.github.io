@@ -297,7 +297,7 @@ function planReleasesFake(versions = {}) {
       row('paid', '2026.10.01-1', { orgs: 0, siteVersion: '2026.10.01-1' }),
       row('internal', 'latest', { version: versions.internal ?? GAS_CURRENT, source: 'latest', siteVersion: '' }),
     ],
-    newest: GAS_CURRENT, fallback: '2026.10.01-1', released: [GAS_CURRENT, '2026.11.01-1', '2026.10.01-1'], removable: ['2026.11.01-1'],
+    newest: GAS_CURRENT, fallback: '2026.10.01-1', released: [GAS_CURRENT, '2099.11.01-1', '2026.10.01-1'], removable: ['2099.11.01-1'],
     pendingSecurity: [{ version: GAS_CURRENT, plans: ['cosmo_base', 'ohsumi', 'paid'] }],
   }
 }
@@ -401,7 +401,7 @@ export function registryResponse(body) {
         me: { email: 'registry.admin.with.a.long.address@example.com', authAt: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 1800 },
         codeTtlDays: 14,
         gasVersions: [
-          { version: '2026.11.01-1', security: false, required: false, note: '', updatedAt: '', updatedBy: '' },
+          { version: '2099.11.01-1', security: false, required: false, note: '', updatedAt: '', updatedBy: '' },
           { version: '2026.10.01-1', security: true, required: true, note: '通知・タスクの書き換えを GAS が守る修正(PR A)を含む最初の版。'.repeat(2), updatedAt: '', updatedBy: '' },
         ],
         orgs: [
@@ -1435,7 +1435,7 @@ async function run({ build = true } = {}) {
           if (!(await panel()).includes('安全の修正の版(' + GAS_CURRENT + ')を、Cosmo Baseプラン・Ohsumiプラン・有償プランに配っていません')) throw new Error('まだ配っていない安全の修正の知らせが出ません: ' + (await panel()))
           await evaluate(`document.querySelector('[data-plan-releases] button').click()`)
           await sleep(200)
-          for (const want of ['FSIF で1週間確かめてから広げる', '一番新しい版に付いていく', 'サイトから外してよい版', '2026.11.01-1', 'TTTT']) {
+          for (const want of ['FSIF で1週間確かめてから広げる', '一番新しい版に付いていく', 'サイトから外してよい版', '2099.11.01-1', 'TTTT']) {
             if (!(await panel()).includes(want)) throw new Error('プランごとに配る版に「' + want + '」が出ません')
           }
           // プランごとの画面の版: 置いてある版は「作成済み」、置いていない版は注意(/_v/index.json は LAYOUT_SITE_VERSION だけ)
@@ -1447,16 +1447,16 @@ async function run({ build = true } = {}) {
           await sleep(200)
           await evaluate(`(() => {
             const sel = document.querySelector('[data-plan-releases] form select')
-            Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, '2026.11.01-1')
+            Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, '2099.11.01-1')
             sel.dispatchEvent(new Event('change', { bubbles: true }))
             return true })()`)
           await sleep(200)
-          // 2026.11.01-1 は FSIF に配っている版より新しいので、1回目は確かめを出す
+          // 2099.11.01-1 は FSIF に配っている版より新しいので、1回目は確かめを出す
           await clickText('保存する', '[data-plan-releases] button'); await sleep(300)
           if (!(await evaluate(`document.querySelector('[data-plan-release-confirm]')?.textContent ?? ''`)).includes('FSIF に配っている版より新しい版です')) throw new Error('FSIF に配っていない版を配る時の確かめが出ません')
           await clickText('保存する', '[data-plan-releases] button'); await sleep(800)
           const notice = await evaluate(`document.querySelector('[data-plan-release-template-notice]')?.textContent ?? ''`)
-          if (!notice.includes('Ohsumiプランのテンプレートの Code.gs も、版 2026.11.01-1 のコード')) throw new Error('配る版を変えた後に、テンプレートの貼り替えの知らせが出ません: ' + notice)
+          if (!notice.includes('Ohsumiプランのテンプレートの Code.gs も、版 2099.11.01-1 のコード')) throw new Error('配る版を変えた後に、テンプレートの貼り替えの知らせが出ません: ' + notice)
         }
         if (step.do === 'registryKpi') {
           const calls = (a) => registryCalls[a] || 0

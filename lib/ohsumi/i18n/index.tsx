@@ -51,6 +51,7 @@ export const STATUS_KEY: Record<TaskStatus, TranslationKey> = {
   review: 'status.review',
   fix: 'status.fix',
   done: 'status.done',
+  cancelled: 'status.cancelled',
 }
 
 // 部門(Department)・優先度(Priority)・難易度(Difficulty)は types.ts で固定

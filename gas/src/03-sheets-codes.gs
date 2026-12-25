@@ -108,6 +108,9 @@ var TASKS_HEADERS = [
   'related_review_task_id', // APR-007: このタスクが確認タスクである場合、確認対象の元タスクのid
   'hold_reason_note',  // 保留の理由(ステータスを保留にしたときのメモ)
   'hold_reason_since', // 保留にした日(YYYY-MM-DD)
+  'cancel_reason_note',  // 不要にした理由(45-task-unneeded.gs。状態が不要の時だけ)
+  'cancel_reason_since', // 不要にした日(YYYY-MM-DD)
+  'cancelled_by',        // 不要にした人(メンバーID)
   'calendar_event_id', // カレンダーの予定の ID(syncCalendarForTask_ が書く。画面には返さない)
   'deleted_at',        // ゴミ箱に入れた日時(ISO)。空なら使っているタスク。30日後に毎日の処理が行を消す
   'deleted_by',        // ゴミ箱に入れた人(メンバーID)
@@ -165,8 +168,8 @@ var DISCORD_WEBHOOK_PROPERTY_KEY = 'discord_webhook_url'
 // lib/ohsumi/codes.test.ts で確かめる)。
 var VALUE_CODES = {
   status: {
-    codes: ['todo', 'hold', 'progress', 'support', 'review', 'fix', 'done'],
-    sheetLabels: { todo: '未着手', hold: '保留', progress: '進行中', support: 'サポート必要', review: '確認待ち', fix: '修正中', done: '完了' },
+    codes: ['todo', 'hold', 'progress', 'support', 'review', 'fix', 'done', 'cancelled'],
+    sheetLabels: { todo: '未着手', hold: '保留', progress: '進行中', support: 'サポート必要', review: '確認待ち', fix: '修正中', done: '完了', cancelled: '不要' },
     aliases: {},
     fallback: 'progress',
   },
@@ -215,6 +218,13 @@ var VALUE_CODES = {
 }
 
 // どの形式の値(コード・移行前の日本語・別名)でも、コードにそろえる
+// 終わったタスクの状態か(完了・不要)。期限超過・催促・未完了の数・カレンダーの予定から外す時に使う。
+// 完了の数・点数・スキルの実績は 'done' だけで数える(不要は入れない。45-task-unneeded.gs)
+function isClosedStatus_(value) {
+  var s = normalizeCode_('status', value)
+  return s === 'done' || s === 'cancelled'
+}
+
 function normalizeCode_(kind, value) {
   var table = VALUE_CODES[kind]
   var v = value === null || value === undefined ? '' : String(value).trim()

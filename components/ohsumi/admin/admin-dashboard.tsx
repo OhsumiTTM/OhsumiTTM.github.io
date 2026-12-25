@@ -9,7 +9,7 @@ import { isOverdue, daysSince, formatDeadline, computeProjectAutoHealth, compute
 import { useNav } from '@/lib/ohsumi/nav'
 import { cn } from '@/lib/utils'
 import { DEFAULT_TIMEZONE } from '@/lib/ohsumi/timezone'
-import { STATUS_LABEL } from '@/lib/ohsumi/types'
+import { STATUS_LABEL, isClosedStatus } from '@/lib/ohsumi/types'
 import { useI18n } from '@/lib/ohsumi/i18n'
 import { exportAllDataToExcel } from '@/lib/ohsumi/export-excel'
 import { Button } from '@/components/ui/button'
@@ -57,8 +57,8 @@ export function AdminDashboard() {
   const needsSupport = tasks.filter((t) => t.status === 'support')
   const waiting = tasks.filter((t) => t.status === 'review')
   const overdue = tasks.filter((t) => isOverdue(t, tz))
-  const unassigned = tasks.filter((t) => t.assigneeIds.length === 0 && t.status !== 'done')
-  const blocked = tasks.filter((t) => !!t.blocker && t.status !== 'done')
+  const unassigned = tasks.filter((t) => t.assigneeIds.length === 0 && !isClosedStatus(t.status))
+  const blocked = tasks.filter((t) => !!t.blocker && !isClosedStatus(t.status))
   // 放置の一覧は、ベルの通知のまとめ(7日以上更新なし・確認待ちが3日以上)と同じ決め方にする(件数がそろうように)
   const stale = tasks.filter((t) => isStaleProgress(t))
   const staleReview = tasks.filter((t) => isStaleReview(t))

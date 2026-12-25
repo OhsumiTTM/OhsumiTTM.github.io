@@ -108,6 +108,7 @@
   --status-review: #d97706;
   --status-fix: #db2777;
   --status-done: #059669;
+  --status-cancelled: #8b5cf6;
 
   /* semantic accents (light) */
   --success: #047857;
@@ -178,6 +179,7 @@
   --status-review: #fbbf24;
   --status-fix: #f472b6;
   --status-done: #34d399;
+  --status-cancelled: #c4b5fd;
 
   /* semantic accents (dark) */
   --success: #34d399;

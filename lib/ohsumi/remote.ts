@@ -599,6 +599,7 @@ function mapTaskRow(r: Record<string, string>, departments: DepartmentDef[]): Ta
     reviewerIds: r.reviewer_ids ? splitTags(r.reviewer_ids) : (r.reviewer_id ? [r.reviewer_id] : undefined),
     blocker: r.blocker_note ? { note: r.blocker_note, since: r.blocker_since || '' } : undefined,
     holdReason: r.hold_reason_note ? { note: r.hold_reason_note, since: r.hold_reason_since || '' } : undefined,
+    cancelReason: r.cancel_reason_note ? { note: String(r.cancel_reason_note), since: String(r.cancel_reason_since || '').slice(0, 10), byId: String(r.cancelled_by || '') } : undefined,
     deliverables: parseJsonArray<TaskDeliverable>(r.deliverables_json),
     history: parseJsonArray<TaskHistoryEntry>(r.history_json)?.map((h) => normalizeHistoryEntry(h, departments)),
     comments: parseJsonArray<TaskComment>(r.comments_json),
@@ -1520,6 +1521,8 @@ export const remoteApi = {
     postToGas('setBlocker', { taskId, note, since }),
   setHoldReason: (taskId: string, note: string | null, since: string | null) =>
     postToGas('setHoldReason', { taskId, note, since }),
+  // タスクを不要にする(理由は必須。gas/src/45-task-unneeded.gs)
+  markTaskUnneeded: (taskId: string, reason: string) => postToGas('markTaskUnneeded', { taskId, reason }),
   // 団体をまたいだスキルの引き継ぎ(いつも本人の分。removeTransferredSkills は本人か代表)
   createSkillTransferCode: () => postToGas<{ transferId: string; code: string; expiresAt: string; mailed: boolean }>('createSkillTransferCode', {}),
   cancelSkillTransferCode: (transferId: string) => postToGas<{ transferId: string; status: string }>('cancelSkillTransferCode', { transferId }),

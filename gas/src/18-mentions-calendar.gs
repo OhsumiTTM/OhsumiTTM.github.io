@@ -527,8 +527,8 @@ function calendarSyncHints_(fields, before) {
   var keys = Object.keys(fields || {})
   var touches = keys.some(function (k) { return CALENDAR_TASK_FIELDS.indexOf(k) >= 0 })
   if (!touches && keys.indexOf('status') >= 0) {
-    // 状態は、完了にした時・完了から戻した時だけ(ほかの状態の変化では予定は変わらない)
-    touches = normalizeCode_('status', fields.status) === 'done' || normalizeCode_('status', before && before.status) === 'done'
+    // 状態は、完了・不要にした時・そこから戻した時だけ(ほかの状態の変化では予定は変わらない)
+    touches = isClosedStatus_(fields.status) || isClosedStatus_(before && before.status)
   }
   if (!touches) return null
   return { oldDueDate: before ? calendarDateStr_(before.due_date) : '', oldTitle: before ? String(before.title || '') : '' }
@@ -562,7 +562,7 @@ function syncCalendarForTaskUnmeasured_(taskId, hints) {
     // 承認待ちのタスクは、まだ予定を入れない(招待のメールを送らない)。承認した時に合わせる(approval_status は CALENDAR_TASK_FIELDS)
     var pendingApproval = normalizeCode_('approval', task.approval_status) === 'pending'
     var wanted = !hints.remove && !!dueDate && guests.length > 0 && !task.deleted_at && !pendingApproval &&
-      normalizeCode_('status', task.status) !== 'done'
+      !isClosedStatus_(task.status)
 
     var cal = CalendarApp.getDefaultCalendar()
     var title = CALENDAR_PREFIX_OHSUMI + task.title
