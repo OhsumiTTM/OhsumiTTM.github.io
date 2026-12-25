@@ -1,6 +1,6 @@
 import type { Difficulty, Member, Project, ProjectHealthLevel, Qualification, RadarAxis, SkillLevelValue, Task } from './types'
 import { BUILTIN_LEVEL_POINTS, EMPTY_EVIDENCE, skillLevelOf } from './skill-levels'
-import { DIFFICULTY_LABEL } from './types'
+import { DIFFICULTY_LABEL, isClosedStatus } from './types'
 import { todayStrInTz, DEFAULT_TIMEZONE, loadCachedTimezone } from './timezone'
 import { DEFAULT_WORKLOAD_RULES, type WorkloadRules } from './workload-rules'
 
@@ -99,7 +99,7 @@ export function formatDeadlineFull(d: string | null): string {
 // 当日、という食い違いを避ける）。
 export function isOverdue(task: Task, tz: string = DEFAULT_TIMEZONE): boolean {
   if (!task.deadline) return false
-  if (task.status === 'done') return false
+  if (isClosedStatus(task.status)) return false
   return task.deadline < todayStrInTz(tz)
 }
 
@@ -114,8 +114,8 @@ export function computeProjectAutoHealth(
   const pt = tasks.filter((t) => t.projectId === project.id)
   const pOverdue = pt.filter((t) => isOverdue(t, tz)).length
   const pWaiting = pt.filter((t) => t.status === 'review').length
-  const pBlocked = pt.filter((t) => !!t.blocker && t.status !== 'done').length
-  const pLoad = pt.filter((t) => t.status !== 'done').length
+  const pBlocked = pt.filter((t) => !!t.blocker && !isClosedStatus(t.status)).length
+  const pLoad = pt.filter((t) => !isClosedStatus(t.status)).length
   const issues = pOverdue + pWaiting + pBlocked
   const health: ProjectHealthLevel = issues === 0 ? 'good' : issues <= 2 ? 'watch' : 'attention'
   return { pOverdue, pWaiting, pBlocked, pLoad, issues, health }
@@ -209,7 +209,7 @@ export function isStaleReview(task: Pick<Task, 'status' | 'lastActivity'>): bool
 }
 export function isStaleProgress(task: Pick<Task, 'status' | 'lastActivity'>): boolean {
   const idle = daysSince(task.lastActivity)
-  return task.status !== 'done' && task.status !== 'review' && idle !== null && idle >= STALE_PROGRESS_DAYS
+  return !isClosedStatus(task.status) && task.status !== 'review' && idle !== null && idle >= STALE_PROGRESS_DAYS
 }
 
 // 前提タスク — a task listing others in dependsOnIds can't be marked 完了
@@ -221,7 +221,7 @@ export function incompletePrerequisites(task: Task, allTasks: Task[]): Task[] {
   const byId = new Map(allTasks.map((t) => [t.id, t]))
   return task.dependsOnIds
     .map((id) => byId.get(id))
-    .filter((t): t is Task => !!t && t.status !== 'done')
+    .filter((t): t is Task => !!t && !isClosedStatus(t.status))
 }
 
 // コメント本文から @表示名 / @氏名 のメンションを抽出し、該当するメンバーID
@@ -597,7 +597,7 @@ export function memberActiveLoadTasks(
   return allTasks.filter(
     (t) =>
       t.assigneeIds.includes(memberId) &&
-      t.status !== 'done' &&
+      !isClosedStatus(t.status) &&
       (rules.count_hold_and_review || (t.status !== 'hold' && t.status !== 'review')),
   )
 }
@@ -682,7 +682,7 @@ export function suggestWorkloadRebalance(
   const suggestions: WorkloadRebalanceSuggestion[] = []
   overloaded.forEach((fromMember) => {
     tasks
-      .filter((t) => t.status !== 'done' && t.assigneeIds.includes(fromMember.id))
+      .filter((t) => !isClosedStatus(t.status) && t.assigneeIds.includes(fromMember.id))
       .forEach((task) => {
         for (const toMember of available) {
           const matchedSkills = matchSkills(task, toMember)
@@ -705,7 +705,7 @@ export function recommendGrowthTasks(member: Member, tasks: Task[], limit = 5): 
   if (desired.length === 0) return []
   const currentLevel = (skill: string) => member.skillLevels?.find((s) => s.skill === skill)?.level
   return tasks
-    .filter((t) => t.status !== 'done' && !t.assigneeIds.includes(member.id))
+    .filter((t) => !isClosedStatus(t.status) && !t.assigneeIds.includes(member.id))
     .map((t) => ({ task: t, matched: t.skills.filter((s) => desired.includes(s)) }))
     .filter(({ matched }) => matched.length > 0)
     .map(({ task, matched }) => {
@@ -733,7 +733,7 @@ export function recommendGrowthTasks(member: Member, tasks: Task[], limit = 5): 
 // ではなく、メンバー→候補タスク）
 export function recommendedTasksForMember(member: Member, tasks: Task[], limit = 5): Task[] {
   return tasks
-    .filter((t) => t.assigneeIds.length === 0 && (t.assignType ?? 'open_bid') === 'open_bid' && t.status !== 'done')
+    .filter((t) => t.assigneeIds.length === 0 && (t.assignType ?? 'open_bid') === 'open_bid' && !isClosedStatus(t.status))
     .map((t) => ({ task: t, matchCount: matchSkills(t, member).length }))
     .sort((a, b) => {
       if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount

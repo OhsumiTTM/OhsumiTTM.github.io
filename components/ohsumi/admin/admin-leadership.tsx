@@ -4,7 +4,7 @@ import { useRoleLabel } from '@/lib/ohsumi/use-role-label'
 import { useMemo } from 'react'
 import { useOhsumi } from '@/lib/ohsumi/store'
 import { useNav } from '@/lib/ohsumi/nav'
-import { STATUS_LABEL } from '@/lib/ohsumi/types'
+import { STATUS_LABEL, isClosedStatus } from '@/lib/ohsumi/types'
 import { AlertTriangle, Users, TrendingUp, CheckCircle2, Clock } from 'lucide-react'
 import { isOverdue, deadlineLevel, isActiveMember } from '@/lib/ohsumi/utils'
 import { DEFAULT_TIMEZONE } from '@/lib/ohsumi/timezone'
@@ -33,7 +33,7 @@ export function LeadershipOverview() {
 
   const stats = useMemo(() => {
     const all = [...visibleTasks, ...archivedTasks]
-    const overdue = visibleTasks.filter((t) => isOverdue(t, tz) && t.status !== 'done')
+    const overdue = visibleTasks.filter((t) => isOverdue(t, tz) && !isClosedStatus(t.status))
     const reviewing = visibleTasks.filter((t) => t.status === 'review')
     const stale = visibleTasks.filter((t) => {
       if (t.status === 'done') return false
@@ -60,9 +60,11 @@ export function LeadershipOverview() {
       .map((p) => {
         const pt = visibleTasks.filter((t) => t.projectId === p.id)
         const done = pt.filter((t) => t.status === 'done').length
-        const overdue = pt.filter((t) => isOverdue(t, tz) && t.status !== 'done').length
+        const overdue = pt.filter((t) => isOverdue(t, tz) && !isClosedStatus(t.status)).length
         const review = pt.filter((t) => t.status === 'review').length
-        const pct = pt.length ? Math.round((done / pt.length) * 100) : 0
+        // 不要のタスクは、完了率の分母に入れない
+        const counted = pt.filter((t) => t.status !== 'cancelled').length
+        const pct = counted ? Math.round((done / counted) * 100) : 0
         return { project: p, total: pt.length, done, overdue, review, pct }
       })
       .filter((s) => s.total > 0)
@@ -74,7 +76,7 @@ export function LeadershipOverview() {
     return members
       .filter(isActiveMember)
       .map((m) => {
-        const myTasks = visibleTasks.filter((t) => t.assigneeIds.includes(m.id) && t.status !== 'done')
+        const myTasks = visibleTasks.filter((t) => t.assigneeIds.includes(m.id) && !isClosedStatus(t.status))
         const overdueCount = myTasks.filter((t) => isOverdue(t, tz)).length
         return { member: m, count: myTasks.length, overdueCount }
       })

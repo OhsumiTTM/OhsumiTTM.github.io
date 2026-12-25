@@ -94,8 +94,8 @@ function metricsSnapshot_(nowMs) {
   var sum = function (k) { return last7.reduce(function (n, d) { return n + d[k] }, 0) }
   var parseList = function (v) { try { var a = JSON.parse(String(v || '[]')); return Array.isArray(a) ? a : [] } catch (e) { return [] } }
   var parseObj = function (v) { try { var o = JSON.parse(String(v || '{}')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {} } catch (e) { return {} } }
-  // 期限を過ぎた日数(完了していないタスク。今日より前の期限だけ)
-  var overdueDays = tasks.filter(function (t) { var d = String(t.due_date || '').slice(0, 10); return !isDone(t) && d && d < today }).map(function (t) {
+  // 期限を過ぎた日数(完了・不要でないタスク。今日より前の期限だけ)
+  var overdueDays = tasks.filter(function (t) { var d = String(t.due_date || '').slice(0, 10); return !isClosedStatus_(t.status) && d && d < today }).map(function (t) {
     return Math.max(1, Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(String(t.due_date).slice(0, 10) + 'T00:00:00Z')) / day))
   }).filter(function (n) { return isFinite(n) })
   // 1on1 は両方のメンバーの記録に入ることがあるので、記録の ID で1回だけ数える

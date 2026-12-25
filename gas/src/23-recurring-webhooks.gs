@@ -221,8 +221,8 @@ function notifyOverdueTasksToAssignees_() {
     rows.forEach(function (r) {
       var due = cellDateStr_(r[dueCol])
       var status = String(r[statusCol] || '')
-      // 完了・確認待ち(担当者はもう提出した)のタスクは、担当者に催促しない
-      if (!due || due >= today || ['done', 'review'].indexOf(normalizeCode_('status', status)) >= 0) return
+      // 完了・不要・確認待ち(担当者はもう提出した)のタスクは、担当者に催促しない
+      if (!due || due >= today || isClosedStatus_(status) || normalizeCode_('status', status) === 'review') return
       if (headers.indexOf('deleted_at') >= 0 && String(r[headers.indexOf('deleted_at')] || '') !== '') return
       // 承認待ち(まだ承認されていない)のタスクも催促しない
       if (apprCol >= 0 && normalizeCode_('approval', r[apprCol]) === 'pending') return
@@ -620,7 +620,7 @@ function notifyOverdueTasksToDiscord_() {
         if (isTrashedTask_(t)) return false
         // 承認待ち(まだ承認されていない)のタスクは、チャンネルには出さない
         if (normalizeCode_('approval', t.approval_status) === 'pending') return false
-        return t.due && t.due < today && normalizeCode_('status', t.status) !== 'done'
+        return t.due && t.due < today && !isClosedStatus_(t.status)
       })
     if (overdue.length === 0) return
     notifyChat_(overdueChatText_(overdue))

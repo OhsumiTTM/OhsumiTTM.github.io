@@ -13,7 +13,7 @@ import { AdminBlocks } from './admin-page'
 import { TaskCategoriesEditor, TaskDomainsEditor } from './admin-tags'
 import { WorkloadRulesEditor } from './workload-rules-editor'
 import { Button } from '@/components/ui/button'
-import { DIFFICULTY_LABEL, PRIORITIES } from '@/lib/ohsumi/types'
+import { DIFFICULTY_LABEL, PRIORITIES, isClosedStatus } from '@/lib/ohsumi/types'
 import type {
   Department,
   Difficulty,
@@ -62,7 +62,7 @@ const DAY_KEYS = [
 // メンバーがいない場合は Infinity を返す（タスクがあっても0人なら常に不足）。
 function calcStaffingRatio(projectId: string, tasks: Task[], members: Member[]): number {
   const incomplete = tasks.filter(
-    (t) => t.projectId === projectId && t.status !== 'done' && t.assigneeIds.length > 0,
+    (t) => t.projectId === projectId && !isClosedStatus(t.status) && t.assigneeIds.length > 0,
   )
   if (incomplete.length === 0) return 0
   const uniqueAssignees = new Set(incomplete.flatMap((t) => t.assigneeIds))

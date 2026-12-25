@@ -17,7 +17,7 @@ import { Modal } from '@/components/ohsumi/modal'
 import { Button } from '@/components/ui/button'
 import { formatDeadlineFull, formatTenure, memberSkillFieldProgress, isLowWorkloadMember, recommendedTasksForMember, recommendGrowthTasks, isActiveMember } from '@/lib/ohsumi/utils'
 import { exportTasksToExcel, exportTasksToCsv } from '@/lib/ohsumi/export-excel'
-import { DIFFICULTY_LABEL } from '@/lib/ohsumi/types'
+import { DIFFICULTY_LABEL, isClosedStatus } from '@/lib/ohsumi/types'
 import { AVATAR_PALETTE } from '@/lib/ohsumi/remote'
 import { useRoleLabel } from '@/lib/ohsumi/use-role-label'
 import { useI18n, DIFFICULTY_KEY, type TranslationKey } from '@/lib/ohsumi/i18n'
@@ -173,7 +173,7 @@ export function PersonDetail({ id }: { id: string }) {
 
 
   const mine = tasks.filter((t) => t.assigneeIds.includes(member.id))
-  const active = mine.filter((t) => t.status !== 'done').length
+  const active = mine.filter((t) => !isClosedStatus(t.status)).length
   // P16: 稼働に余裕があるメンバーに公募タスクをおすすめする。閲覧者が
   // 全権管理者、または本人の直属の上長のときだけ表示する
   const allTasksForWorkload = workloadTasks
@@ -196,7 +196,7 @@ export function PersonDetail({ id }: { id: string }) {
 
   // 人材育成: skills required by open work that the member doesn't have
   // yet, what that skill would unlock, and who already has it
-  const openTasks = tasks.filter((t) => t.status !== 'done')
+  const openTasks = tasks.filter((t) => !isClosedStatus(t.status))
   const skillDemand = new Map<string, typeof tasks>()
   openTasks.forEach((t) => {
     t.skills.forEach((s) => {

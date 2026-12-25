@@ -1,5 +1,6 @@
 'use client'
 
+import { isClosedStatus } from '@/lib/ohsumi/types'
 import { useState } from 'react'
 import { useOhsumi } from '@/lib/ohsumi/store'
 import { Avatar, Tag, ProjectTag, DifficultyBadge } from '@/components/ohsumi/primitives'
@@ -17,7 +18,7 @@ import { localDate } from '@/lib/ohsumi/multi-org'
 export function AdminAssignments() {
   const { adminTasks: tasks, members, getProject, assignTask } = useOhsumi()
   const { t: tr } = useI18n()
-  const unassigned = tasks.filter((t) => t.assigneeIds.length === 0 && t.status !== 'done')
+  const unassigned = tasks.filter((t) => t.assigneeIds.length === 0 && !isClosedStatus(t.status))
   const [selectedId, setSelectedId] = useState<string | null>(unassigned[0]?.id ?? null)
 
   const selected = tasks.find((t) => t.id === selectedId) ?? null
@@ -254,7 +255,7 @@ function weeklyWorkload(memberId: string, tasks: Task[]): number {
   return tasks
     .filter(
       (t) =>
-        t.status !== 'done' &&
+        !isClosedStatus(t.status) &&
         t.assigneeIds.includes(memberId) &&
         t.deadline &&
         t.deadline >= start &&

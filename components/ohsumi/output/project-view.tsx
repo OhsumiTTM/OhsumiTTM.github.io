@@ -49,7 +49,9 @@ function ProjectCard({
   const pt = tasks.filter((t) => t.projectId === p.id)
   const done = pt.filter((t) => t.status === 'done').length
   const waiting = pt.filter((t) => t.status === 'review').length
-  const completion = pt.length ? Math.round((done / pt.length) * 100) : 0
+  // 不要のタスクは、完了率の分母に入れない
+  const counted = pt.filter((t) => t.status !== 'cancelled').length
+  const completion = counted ? Math.round((done / counted) * 100) : 0
   const pm = getProjectMembers(p.id)
   const showStats = fields.has('stats')
   const showProgress = fields.has('progress')

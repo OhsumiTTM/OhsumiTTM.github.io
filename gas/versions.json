@@ -1,18 +1,18 @@
 {
   "registry/Code.gs": {
-    "version": "2026.11.24-1",
-    "sha256": "bcf5b7f5d3431b7cbc476c654d0e8234ba42aa6e01428d4d7f371f33a7c8e3a0"
+    "version": "2026.12.25-1",
+    "sha256": "69dfbff8ef49e7dec6fdf81e666b57e7e28be90673392b920e4d1a0a915ce6e4"
   },
   "registry/monitor/Monitor.gs": {
     "version": "2026.10.02-2",
     "sha256": "bda48f8b17a2c020c87c74f2a5952fe21876874a7414b65c8850008e4b683100"
   },
   "gas/Code.gs": {
-    "version": "2026.10.24-7",
-    "sha256": "63dafcf76e93bcd55bce47580dc6452687805b560a4653ebb98baa2a7f99cfea"
+    "version": "2026.12.25-1",
+    "sha256": "88e8a8c1330f6a09806e136b2b60f619081fe5bde36de47939ed4717d21c3afd"
   },
   "gas/SampleData.gs": {
-    "version": "2026.10.24-7",
-    "sha256": "67b2bde8146254fccc14b2a1fe23351a175a5c4bdb51002e75ad9a503ff2cfe1"
+    "version": "2026.12.25-1",
+    "sha256": "3ec4db7a5259892619925e43d48b03a8cd56e96f9c90388915c59be2a921098b"
   }
 }

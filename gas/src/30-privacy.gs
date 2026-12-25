@@ -21,7 +21,7 @@ var WITHDRAWN_MEMBER_MESSAGE = 'このアカウントは退会しています。
 // 消した後も Members に残す列(これ以外は空にする)
 var MEMBER_COLUMNS_KEPT_AFTER_PURGE = ['id', 'name', 'role', 'inactive', 'withdrawn_at', 'purge_at', 'personal_data_purged_at']
 // 退会の時に担当を残すタスクの状態(それ以外は未アサインに戻す)
-var WITHDRAW_KEEP_ASSIGNEE_STATUSES = ['done', 'review']
+var WITHDRAW_KEEP_ASSIGNEE_STATUSES = ['done', 'review', 'cancelled']
 // 消した人の ID の一覧(スクリプトプロパティ)。1つの値は 9KB までなので、PURGED_IDS_CHUNK 文字ずつに分ける
 var PURGED_IDS_PREFIX = 'PURGED_PERSONAL_DATA_'
 var PURGED_IDS_CHUNK = 8000

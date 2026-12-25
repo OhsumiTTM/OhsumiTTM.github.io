@@ -99,6 +99,7 @@ var READ_POLICY = {
       progress_history_json: 'all', deliverables_json: 'all', history_json: 'all',
       comments_json: 'all', retrospective_json: 'all', schedule_json: 'all', form_json: 'all',
       blocker_note: 'all', blocker_since: 'all', hold_reason_note: 'all', hold_reason_since: 'all',
+      cancel_reason_note: 'all', cancel_reason_since: 'all', cancelled_by: 'all',
       completed_date: 'all', actual_hours: 'all', awarded_points_json: 'all',
       required_approvals: 'all', required_skill_levels_json: 'all', review_approvals_json: 'all',
       open_bid_applicant_ids: 'all', related_review_task_id: 'all', calendar_event_id: 'none',

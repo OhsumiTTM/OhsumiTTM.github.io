@@ -321,6 +321,7 @@ function authorizeAction_(acting, action, body) {
     'claimSkillTransferCode',
     'updateTaskWikiPages',     // タスクにつなぐナレッジのページ(担当者・確認者・作成者・全権管理者: TASK_OWNER_SCOPED_ACTIONS)
     'setHoldReason',           // 保留理由の設定は担当者(または管理者)が本人操作
+    'markTaskUnneeded',        // タスクを不要にする(作成者・確認者・プロジェクトの責任者・全権管理者だけ。下記でチェック)
     'submitQuizResult',        // 検定の受験はログイン済み誰でも
     'submitExpenseApplication',// 経費申請はログイン済み誰でも
     'withdrawExpense',         // 取り下げは本人（下層でチェック）
@@ -368,9 +369,22 @@ function authorizeAction_(acting, action, body) {
     // 確認者がいて、確認者の承認が必要な数に届いていないタスクは、確認者の「完了」は承認として記録し、
     // 担当者の「完了」は確認待ちにする(13-write-actions.gs)。確認者でも担当者でもない全権管理者は、
     // 「完了」にできない(1人の管理者が、複数の確認者の承認を飛ばさないように。代表は上で許可済み)
+    // 不要にする・不要から戻す: 作成者・確認者・プロジェクトの責任者・全権管理者だけ(担当者だけではできない。45-task-unneeded.gs)
+    if (action === 'markTaskUnneeded') {
+      var unneededTask = authFindRow_(SHEET_TASKS, String(body.taskId || ''))
+      if (!unneededTask) throw userError_('対象のタスクが見つかりません。')
+      if (!canMarkTaskUnneeded_(unneededTask, acting)) {
+        throw userError_('「不要」にできるのは、このタスクの作成者・確認者・プロジェクトの責任者・管理者だけです。')
+      }
+    }
     if (action === 'updateTaskStatus') {
       var taskId = String(body.taskId || '')
       var task = authFindRow_(SHEET_TASKS, taskId)
+      var fromUnneeded = !!task && normalizeCode_('status', task.status) === 'cancelled'
+      if (fromUnneeded && !canMarkTaskUnneeded_(task, acting)) {
+        throw userError_('「不要」から戻せるのは、このタスクの作成者・確認者・プロジェクトの責任者・管理者だけです。')
+      }
+      // 不要から戻す人(上で確かめた)は、担当者でなくても戻せる(完了にする時は、下の完了の決まりも通す)
       if (body.status === 'done') {
         if (!isActingFullAdmin_(acting)) {
           if (!task || doneStatusFor_(task, acting) === null) {
@@ -382,7 +396,7 @@ function authorizeAction_(acting, action, body) {
             throw userError_('確認者の承認が必要な数に届いていないため、「完了」にできません。確認者の承認で完了になります。')
           }
         }
-      } else if (!isActingFullAdmin_(acting)) {
+      } else if (!isActingFullAdmin_(acting) && !fromUnneeded) {
         // 「完了」以外のステータス変更は担当者のみ許可
         if (task) {
           var assigneeIds = String(task.assignee_id || '').split(',').map(function (s) { return s.trim() }).filter(Boolean)

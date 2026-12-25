@@ -31,8 +31,8 @@ interface CodeTable {
 
 export const VALUE_CODES = {
   status: {
-    codes: ['todo', 'hold', 'progress', 'support', 'review', 'fix', 'done'],
-    sheetLabels: { todo: '未着手', hold: '保留', progress: '進行中', support: 'サポート必要', review: '確認待ち', fix: '修正中', done: '完了' },
+    codes: ['todo', 'hold', 'progress', 'support', 'review', 'fix', 'done', 'cancelled'],
+    sheetLabels: { todo: '未着手', hold: '保留', progress: '進行中', support: 'サポート必要', review: '確認待ち', fix: '修正中', done: '完了', cancelled: '不要' },
     aliases: {},
     // 以前から、読めない値は進行中として扱っている
     fallback: 'progress',

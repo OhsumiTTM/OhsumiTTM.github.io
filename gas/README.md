@@ -127,7 +127,7 @@ Google スプレッドシート（データの保存場所）
 | project_id | 所属プロジェクトID |
 | title | タスク名 |
 | description | 詳細 |
-| status | `未着手` / `保留` / `進行中` / `サポート必要` / `確認待ち` / `修正中` / `完了`(移行後: `todo` / `hold` / `progress` / `support` / `review` / `fix` / `done`) |
+| status | `未着手` / `保留` / `進行中` / `サポート必要` / `確認待ち` / `修正中` / `完了` / `不要`(移行後: `todo` / `hold` / `progress` / `support` / `review` / `fix` / `done` / `cancelled`)。`不要` は理由を書いて markTaskUnneeded でだけ入れる(作成者・確認者・プロジェクトの責任者・全権管理者。理由・日・人は `cancel_reason_note` / `cancel_reason_since` / `cancelled_by`) |
 | assign_type | `open_bid` / `manager_assign` / `request` / `personal` |
 | assignee_id | 担当者ID（複数可、カンマ区切り。空欄可） |
 | creator_id | 作成者ID |
@@ -170,6 +170,9 @@ Google スプレッドシート（データの保存場所）
 | review_approvals_json | 複数確認者の承認記録（JSON配列、`[{"memberId":"...","at":"..."}]`）。`required_approvals`で指定した人数分の承認が揃うと自動的に「完了」になります |
 | hold_reason_note | 保留にした理由のメモ（任意） |
 | hold_reason_since | 保留にした日（`YYYY-MM-DD`） |
+| cancel_reason_note | 不要にした理由（状態を `不要` にする時は必須。不要から戻しても残る） |
+| cancel_reason_since | 不要にした日（`YYYY-MM-DD`） |
+| cancelled_by | 不要にした人（メンバーID） |
 
 > **選択肢の値の形式**: 上の表の選択肢の値は、スクリプトプロパティ `VALUE_FORMAT` が `codes` ならコード(括弧内)、
 > 未設定なら日本語で書き込まれます。どちらの形式の値でも読めるので、手で直したシートや古いバックアップで

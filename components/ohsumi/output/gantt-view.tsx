@@ -1,5 +1,6 @@
 'use client'
 
+import { isClosedStatus } from '@/lib/ohsumi/types'
 import { useMemo, useRef, useState } from 'react'
 import type { Task } from '@/lib/ohsumi/types'
 import { useOhsumi } from '@/lib/ohsumi/store'
@@ -180,7 +181,7 @@ export function GanttView({
               {rows.map(({ task: t, start, end }) => {
                 const x = diffDays(minDate, start) * DAY_PX
                 const w = Math.max(DAY_PX, diffDays(start, end) * DAY_PX)
-                const isOverdue = end < today && t.status !== 'done'
+                const isOverdue = end < today && !isClosedStatus(t.status)
                 const isDone = t.status === 'done'
                 const isCritical = criticalTaskIds.has(t.id)
                 return (

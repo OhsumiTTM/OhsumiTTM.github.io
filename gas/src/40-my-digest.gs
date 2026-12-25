@@ -66,7 +66,7 @@ function buildMyDigest_(data, memberId, range, today) {
     if (!String(t.id || '') || String(t.deleted_at || '') !== '') return
     if (!canViewTaskRow_(viewer, t)) return
     var status = normalizeCode_('status', t.status)
-    if (status === 'done') return
+    if (isClosedStatus_(status)) return
     var due = String(t.due_date || '').slice(0, 10)
     var role = null
     var invite = digestInviteOf_(t, me)

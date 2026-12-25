@@ -108,11 +108,11 @@ describe('allowedStatusOptions', () => {
     const options = allowedStatusOptions(false)
     expect(options).not.toContain('done')
     // every other status stays reachable
-    expect(options).toEqual(STATUS_ORDER.filter((s) => s !== 'done'))
+    expect(options).toEqual(STATUS_ORDER.filter((s) => s !== 'done' && s !== 'cancelled'))
   })
 
-  it('a full admin can set every status, including 完了', () => {
-    expect(allowedStatusOptions(true)).toEqual(STATUS_ORDER)
+  it('a full admin can set every status, including 完了 (不要 is set separately with a reason)', () => {
+    expect(allowedStatusOptions(true)).toEqual(STATUS_ORDER.filter((s) => s !== 'cancelled'))
   })
 
   it('when the task has reviewers, 完了 is excluded even for a full admin — only the dedicated approval flow can complete it', () => {
